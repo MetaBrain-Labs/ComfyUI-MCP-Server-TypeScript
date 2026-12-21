@@ -15,7 +15,7 @@ export async function saveAssets(
   dir: string = COMMON.ASSETS_DIR,
 ): Promise<string> {
   try {
-    const url = `${BASE_URL}/view?filename=${encodeURIComponent(data.filename)}&type=${data.type}&subfolder=${data.subfolder}`;
+    const url = `${BASE_URL}/view?filename=${encodeURIComponent(data.filename)}&type=${encodeURIComponent(data.type)}&subfolder=${encodeURIComponent(data.subfolder)}`;
 
     const res = await fetch(url);
 
@@ -23,15 +23,23 @@ export async function saveAssets(
       throw new McpError(ErrorCode.InternalError, `下载资源失败: ${url}`);
     }
 
-    let filename = data.filename;
-    let savePath = path.join(dir, filename);
+    const rootDir = path.resolve(dir);
+    let filename = path.basename(data.filename);
+    if (!filename || filename === "." || filename === "..") {
+      throw new McpError(ErrorCode.InvalidParams, `非法文件名: ${data.filename}`);
+    }
+    let savePath = path.resolve(rootDir, filename);
+    const relInitial = path.relative(rootDir, savePath);
+    if (relInitial.startsWith("..") || path.isAbsolute(relInitial)) {
+      throw new McpError(ErrorCode.InvalidParams, `文件路径越界: ${data.filename}`);
+    }
 
     if (!overwrite && fs.existsSync(savePath)) {
       const ext = path.extname(filename);
       const name = path.basename(filename, ext);
       const timestamp = Date.now();
       filename = `${name}_${timestamp}${ext}`;
-      savePath = path.join(dir, filename);
+      savePath = path.resolve(rootDir, filename);
     }
 
     await pipeline(res.body, fs.createWriteStream(savePath));
